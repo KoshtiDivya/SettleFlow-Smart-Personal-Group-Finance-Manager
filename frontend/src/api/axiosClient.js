@@ -1,9 +1,14 @@
 import axios from 'axios';
 
-const API_BASE_URL =
+const rawEnvUrl =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL)
-    ? import.meta.env.VITE_API_URL
-    : 'http://localhost:5000/api';
+    ? import.meta.env.VITE_API_URL.trim().replace(/\/+$/, '')
+    : '';
+
+// Ensure the base URL points to the backend /api endpoint without duplicating '/api'
+const API_BASE_URL = rawEnvUrl
+  ? (rawEnvUrl.endsWith('/api') ? rawEnvUrl : `${rawEnvUrl}/api`)
+  : 'http://localhost:5000/api';
 
 const axiosClient = axios.create({
   baseURL: API_BASE_URL,
