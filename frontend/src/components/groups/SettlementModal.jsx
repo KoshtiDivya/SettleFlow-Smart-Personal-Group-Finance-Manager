@@ -18,8 +18,10 @@ import { formatCurrency, rupeesToPaise, paiseToRupees } from '../../lib/formatCu
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Select from '../ui/Select';
+import DatePicker from '../ui/DatePicker';
 import Badge from '../ui/Badge';
 import ConfirmDialog from '../personal/ConfirmDialog';
+import { getLocalTodayISO } from '../../lib/dateUtils';
 
 const PAYMENT_METHODS = [
   { value: 'UPI', label: 'UPI (GPay / PhonePe / Paytm)' },
@@ -45,7 +47,7 @@ export default function SettlementModal({
   const [payeeId, setPayeeId] = useState('');
   const [amountRupees, setAmountRupees] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [settledAt, setSettledAt] = useState(new Date().toISOString().split('T')[0]);
+  const [settledAt, setSettledAt] = useState(() => getLocalTodayISO());
   const [notes, setNotes] = useState('');
   const [proofFile, setProofFile] = useState(null);
   const [proofPreview, setProofPreview] = useState('');
@@ -85,7 +87,7 @@ export default function SettlementModal({
     }
 
     setPaymentMethod('UPI');
-    setSettledAt(new Date().toISOString().split('T')[0]);
+    setSettledAt(getLocalTodayISO());
     setNotes('');
     setProofFile(null);
     setProofPreview('');
@@ -366,11 +368,11 @@ export default function SettlementModal({
 
             {/* Settlement Date */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#F1F5F9]">Settlement Date</label>
-              <Input
-                type="date"
+              <DatePicker
+                label="Settlement Date"
                 value={settledAt}
                 onChange={(e) => setSettledAt(e.target.value)}
+                required
               />
             </div>
 

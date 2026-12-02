@@ -1,7 +1,13 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar, ChevronDown, X, Check } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import DatePicker from './DatePicker';
+import {
+  toLocalISODate,
+  getLocalTodayISO,
+  formatCalendarDisplay,
+} from '../../lib/dateUtils';
 
 export default function DateRangePicker({
   startDate = '',
@@ -9,12 +15,14 @@ export default function DateRangePicker({
   onChange,
   onReset,
   className,
+  triggerClassName,
 }) {
+  const dialogId = useId();
   const [isOpen, setIsOpen] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0, width: 0, openUp: false });
+  const [coords, setCoords] = useState({ top: 0, left: 0, width: 336, openUp: false });
   const [tempStart, setTempStart] = useState(startDate);
   const [tempEnd, setTempEnd] = useState(endDate);
-  const [activePreset, setActivePreset] = useState('all');
+  const [activePreset, setActivePreset] = useState(startDate || endDate ? 'custom' : 'all');
 
   const triggerRef = useRef(null);
   const popoverRef = useRef(null);
@@ -23,26 +31,32 @@ export default function DateRangePicker({
   useEffect(() => {
     setTempStart(startDate);
     setTempEnd(endDate);
+    if (!startDate && !endDate) {
+      setActivePreset('all');
+    }
   }, [startDate, endDate]);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const popoverHeight = 320;
+    const popoverWidth = Math.min(344, window.innerWidth - 20);
+    const popoverHeight = 360;
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
     const openUp = spaceBelow < popoverHeight && spaceAbove > spaceBelow;
 
     setCoords({
       top: openUp ? rect.top - 6 : rect.bottom + 6,
-      left: Math.max(10, Math.min(rect.left, window.innerWidth - 330)),
-      width: rect.width,
+      left: Math.max(10, Math.min(rect.left, window.innerWidth - popoverWidth - 10)),
+      width: popoverWidth,
       openUp,
     });
   }, []);
 
   const handleToggle = () => {
     if (!isOpen) {
+      setTempStart(startDate);
+      setTempEnd(endDate);
       updatePosition();
     }
     setIsOpen((prev) => !prev);
@@ -52,6 +66,10 @@ export default function DateRangePicker({
     if (!isOpen) return;
 
     const handleClickOutside = (event) => {
+      // Do not close if clicking inside nested DatePicker portals
+      if (event.target?.closest?.('[data-datepicker-portal="true"]')) {
+        return;
+      }
       if (
         triggerRef.current &&
         !triggerRef.current.contains(event.target) &&
@@ -62,27 +80,39 @@ export default function DateRangePicker({
       }
     };
 
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        // If a nested DatePicker portal is open, let that close first
+        if (document.querySelector('[data-datepicker-portal="true"]')) {
+          return;
+        }
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
     const handleScrollOrResize = () => {
       updatePosition();
     };
 
     document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
     window.addEventListener('resize', handleScrollOrResize);
     window.addEventListener('scroll', handleScrollOrResize, true);
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
       window.removeEventListener('resize', handleScrollOrResize);
       window.removeEventListener('scroll', handleScrollOrResize, true);
     };
   }, [isOpen, updatePosition]);
 
-  // Preset calculation helpers
+  // Preset calculation helpers (strictly local calendar arithmetic)
   const applyPreset = (presetKey) => {
     setActivePreset(presetKey);
     const today = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const todayISO = getLocalTodayISO();
 
     let start = '';
     let end = '';
@@ -90,26 +120,27 @@ export default function DateRangePicker({
     if (presetKey === 'all') {
       start = '';
       end = '';
+    } else if (presetKey === 'today') {
+      start = todayISO;
+      end = todayISO;
     } else if (presetKey === 'this_month') {
       const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
       const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-      start = fmt(firstDay);
-      end = fmt(lastDay);
+      start = toLocalISODate(firstDay);
+      end = toLocalISODate(lastDay);
     } else if (presetKey === 'last_month') {
       const firstDay = new Date(today.getFullYear(), today.getMonth() - 1, 1);
       const lastDay = new Date(today.getFullYear(), today.getMonth(), 0);
-      start = fmt(firstDay);
-      end = fmt(lastDay);
+      start = toLocalISODate(firstDay);
+      end = toLocalISODate(lastDay);
     } else if (presetKey === 'last_30') {
-      const past = new Date();
-      past.setDate(today.getDate() - 30);
-      start = fmt(past);
-      end = fmt(today);
+      const past = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29);
+      start = toLocalISODate(past);
+      end = todayISO;
     } else if (presetKey === 'last_7') {
-      const past = new Date();
-      past.setDate(today.getDate() - 7);
-      start = fmt(past);
-      end = fmt(today);
+      const past = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+      start = toLocalISODate(past);
+      end = todayISO;
     }
 
     setTempStart(start);
@@ -119,13 +150,19 @@ export default function DateRangePicker({
   };
 
   const handleApplyCustom = () => {
-    setActivePreset('custom');
-    onChange({ startDate: tempStart, endDate: tempEnd });
+    // Auto-normalize if start > end
+    let nextStart = tempStart;
+    let nextEnd = tempEnd;
+    if (nextStart && nextEnd && nextStart > nextEnd) {
+      [nextStart, nextEnd] = [nextEnd, nextStart];
+    }
+    setActivePreset(nextStart || nextEnd ? 'custom' : 'all');
+    onChange({ startDate: nextStart, endDate: nextEnd });
     setIsOpen(false);
   };
 
   const handleClear = (e) => {
-    e.stopPropagation();
+    e?.stopPropagation?.();
     setActivePreset('all');
     setTempStart('');
     setTempEnd('');
@@ -133,79 +170,87 @@ export default function DateRangePicker({
     else onChange({ startDate: '', endDate: '' });
   };
 
-  // User-friendly label for the trigger button
-  const formatFriendlyDate = (dateStr) => {
-    if (!dateStr) return '';
-    try {
-      const parts = dateStr.split('-');
-      if (parts.length === 3) {
-        const d = new Date(parts[0], parts[1] - 1, parts[2]);
-        return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-      }
-    } catch {
-      // fallback
-    }
-    return dateStr;
-  };
+  const formatFriendlyShort = (dateStr) =>
+    formatCalendarDisplay(dateStr, { includeRelative: false, compact: true });
 
   let triggerLabel = 'All Dates';
   if (startDate && endDate) {
-    triggerLabel = `${formatFriendlyDate(startDate)} – ${formatFriendlyDate(endDate)}`;
+    triggerLabel =
+      startDate === endDate
+        ? formatCalendarDisplay(startDate, { includeRelative: true })
+        : `${formatFriendlyShort(startDate)} – ${formatFriendlyShort(endDate)}`;
   } else if (startDate) {
-    triggerLabel = `From ${formatFriendlyDate(startDate)}`;
+    triggerLabel = `From ${formatFriendlyShort(startDate)}`;
   } else if (endDate) {
-    triggerLabel = `Until ${formatFriendlyDate(endDate)}`;
+    triggerLabel = `Until ${formatFriendlyShort(endDate)}`;
   }
 
   const hasFilter = Boolean(startDate || endDate);
 
   return (
-    <div className={cn('relative', className)}>
-      {/* Trigger Button */}
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={handleToggle}
-        className={cn(
-          'h-10 px-3.5 flex items-center gap-2 rounded-xl text-xs font-medium transition-all duration-150 border outline-none select-none cursor-pointer',
-          hasFilter
-            ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981] font-semibold shadow-xs'
-            : 'bg-[#0B1120] border-[#1E293B] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-[#334155]',
-          isOpen && 'border-[#10B981] ring-2 ring-[#10B981]/20'
-        )}
-      >
-        <Calendar className="h-3.5 w-3.5 shrink-0 text-[#10B981]" />
-        <span className="truncate max-w-[170px]">{triggerLabel}</span>
-
-        {hasFilter ? (
-          <span
-            onClick={handleClear}
-            className="p-0.5 rounded-full hover:bg-[#10B981]/25 transition-colors ml-1"
-            title="Clear date filter"
-          >
-            <X className="h-3 w-3" />
+    <div className={cn('relative inline-flex items-center', className)}>
+      {/* Trigger Container */}
+      <div className="relative flex items-center w-full">
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={handleToggle}
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? dialogId : undefined}
+          className={cn(
+            'h-10 px-3.5 w-full flex items-center justify-between gap-2 rounded-xl text-xs font-medium transition-all duration-150 border outline-none select-none cursor-pointer',
+            hasFilter
+              ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981] font-semibold shadow-xs pr-8'
+              : 'bg-[#0B1120] border-[#1E293B] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-[#334155]',
+            isOpen && 'border-[#10B981] ring-2 ring-[#10B981]/20',
+            triggerClassName
+          )}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-[#10B981]" aria-hidden="true" />
+            <span className="truncate max-w-[180px]">{triggerLabel}</span>
           </span>
-        ) : (
-          <ChevronDown
-            className={cn(
-              'h-3.5 w-3.5 shrink-0 text-[#64748B] transition-transform duration-200 ml-1',
-              isOpen && 'rotate-180 text-[#10B981]'
-            )}
-          />
+
+          {!hasFilter && (
+            <ChevronDown
+              className={cn(
+                'h-3.5 w-3.5 shrink-0 text-[#64748B] transition-transform duration-200 ml-1',
+                isOpen && 'rotate-180 text-[#10B981]'
+              )}
+              aria-hidden="true"
+            />
+          )}
+        </button>
+
+        {hasFilter && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="absolute right-2 p-1 rounded-full text-[#10B981] hover:bg-[#10B981]/25 transition-colors cursor-pointer"
+            title="Clear date filter"
+            aria-label="Clear date filter"
+          >
+            <X className="h-3 w-3" aria-hidden="true" />
+          </button>
         )}
-      </button>
+      </div>
 
       {/* Floating Popover via Portal */}
       {isOpen &&
         createPortal(
           <div
+            id={dialogId}
             ref={popoverRef}
+            role="dialog"
+            aria-modal="false"
+            aria-label="Filter by date range"
             style={{
               position: 'fixed',
               left: `${coords.left}px`,
               top: coords.openUp ? 'auto' : `${coords.top}px`,
               bottom: coords.openUp ? `${window.innerHeight - coords.top}px` : 'auto',
-              width: '320px',
+              width: `${coords.width}px`,
               zIndex: 99999,
             }}
             className="bg-[#0F172A] border border-[#1E293B] rounded-2xl shadow-2xl shadow-black p-4 space-y-4 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
@@ -213,14 +258,15 @@ export default function DateRangePicker({
             {/* Header */}
             <div className="flex items-center justify-between pb-2 border-b border-[#1E293B]">
               <span className="text-xs font-bold text-[#F1F5F9] flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-[#10B981]" /> Filter By Date Range
+                <Calendar className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" /> Filter By Date Range
               </span>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-1 rounded-lg text-[#94A3B8] hover:text-[#F1F5F9] hover:bg-[#151F32]"
+                aria-label="Close date range filter"
+                className="p-1 rounded-lg text-[#94A3B8] hover:text-[#F1F5F9] hover:bg-[#151F32] cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
 
@@ -232,63 +278,79 @@ export default function DateRangePicker({
               <div className="grid grid-cols-2 gap-1.5">
                 {[
                   { id: 'all', label: 'All Time' },
+                  { id: 'today', label: 'Today' },
+                  { id: 'last_7', label: 'Last 7 Days' },
+                  { id: 'last_30', label: 'Last 30 Days' },
                   { id: 'this_month', label: 'This Month' },
                   { id: 'last_month', label: 'Last Month' },
-                  { id: 'last_30', label: 'Last 30 Days' },
-                  { id: 'last_7', label: 'Last 7 Days' },
-                ].map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => applyPreset(preset.id)}
-                    className={cn(
-                      'py-1.5 px-2.5 rounded-lg text-xs font-medium border text-left transition-colors flex items-center justify-between',
-                      activePreset === preset.id && !hasFilter && preset.id === 'all'
-                        ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981]'
-                        : activePreset === preset.id
-                        ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981]'
-                        : 'bg-[#151F32] border-[#1E293B] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-[#334155]'
-                    )}
-                  >
-                    <span>{preset.label}</span>
-                    {activePreset === preset.id && (
-                      <Check className="h-3 w-3 text-[#10B981]" />
-                    )}
-                  </button>
-                ))}
+                ].map((preset) => {
+                  const isActive = activePreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyPreset(preset.id)}
+                      className={cn(
+                        'py-1.5 px-2.5 rounded-lg text-xs font-medium border text-left transition-colors flex items-center justify-between cursor-pointer',
+                        isActive
+                          ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981]'
+                          : 'bg-[#151F32] border-[#1E293B] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-[#334155]'
+                      )}
+                    >
+                      <span>{preset.label}</span>
+                      {isActive && (
+                        <Check className="h-3 w-3 text-[#10B981]" aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Custom Range Inputs */}
-            <div className="space-y-2 pt-2 border-t border-[#1E293B]">
+            {/* Custom Range Pickers (powered by common DatePicker) */}
+            <div className="space-y-2.5 pt-2 border-t border-[#1E293B]">
               <span className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider block">
                 Custom Range
               </span>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] text-[#94A3B8] mb-1 block">From</label>
-                  <input
-                    type="date"
+                  <span className="text-[10px] text-[#94A3B8] mb-1 block">From</span>
+                  <DatePicker
+                    size="sm"
+                    compactDisplay
+                    placeholder="Start date"
                     value={tempStart}
+                    max={tempEnd || undefined}
                     onChange={(e) => {
                       setTempStart(e.target.value);
                       setActivePreset('custom');
                     }}
-                    className="w-full h-9 px-2.5 bg-[#0B1120] border border-[#1E293B] rounded-lg text-xs text-[#F1F5F9] outline-none focus:border-[#10B981] scheme-dark"
+                    onClear={() => {
+                      setTempStart('');
+                      setActivePreset('custom');
+                    }}
+                    triggerClassName="bg-[#0B1120]"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-[#94A3B8] mb-1 block">To</label>
-                  <input
-                    type="date"
+                  <span className="text-[10px] text-[#94A3B8] mb-1 block">To</span>
+                  <DatePicker
+                    size="sm"
+                    compactDisplay
+                    placeholder="End date"
                     value={tempEnd}
+                    min={tempStart || undefined}
                     onChange={(e) => {
                       setTempEnd(e.target.value);
                       setActivePreset('custom');
                     }}
-                    className="w-full h-9 px-2.5 bg-[#0B1120] border border-[#1E293B] rounded-lg text-xs text-[#F1F5F9] outline-none focus:border-[#10B981] scheme-dark"
+                    onClear={() => {
+                      setTempEnd('');
+                      setActivePreset('custom');
+                    }}
+                    triggerClassName="bg-[#0B1120]"
                   />
                 </div>
               </div>
@@ -299,7 +361,7 @@ export default function DateRangePicker({
               <button
                 type="button"
                 onClick={handleClear}
-                className="text-xs text-[#FB7185] hover:underline"
+                className="text-xs text-[#FB7185] hover:underline cursor-pointer"
               >
                 Reset Filter
               </button>
@@ -307,7 +369,7 @@ export default function DateRangePicker({
               <button
                 type="button"
                 onClick={handleApplyCustom}
-                className="px-3.5 py-1.5 rounded-lg bg-[#10B981] hover:bg-[#059669] text-slate-950 text-xs font-bold transition-colors"
+                className="px-3.5 py-1.5 rounded-lg bg-[#10B981] hover:bg-[#059669] text-slate-950 text-xs font-bold transition-colors cursor-pointer"
               >
                 Apply Range
               </button>
@@ -318,4 +380,3 @@ export default function DateRangePicker({
     </div>
   );
 }
-

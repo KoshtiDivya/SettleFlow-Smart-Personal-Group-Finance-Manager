@@ -9,11 +9,13 @@ import {
   Edit,
   Trash2,
   ExternalLink,
+  Download,
   ShieldCheck,
   Percent,
   CheckCircle2,
 } from 'lucide-react';
 import { formatCurrency } from '../../lib/formatCurrency';
+import { isPdfUrl, getFileViewUrl } from '../../lib/fileUtils';
 import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 
@@ -137,44 +139,53 @@ export default function ExpenseDetailsModal({
           )}
 
           {/* Receipt Preview */}
-          {expense.receiptUrl && (
-            <div className="p-3.5 rounded-xl bg-[#0F172A] border border-[#1E293B] space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
-                  Attached Receipt
-                </span>
-                <a
-                  href={expense.receiptUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-[#10B981] hover:underline flex items-center gap-1"
-                >
-                  Open Full <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-              <div className="max-h-60 overflow-hidden rounded-lg border border-[#1E293B] bg-black/40 flex items-center justify-center">
-                {expense.receiptUrl.endsWith('.pdf') ? (
-                  <div className="p-8 text-center">
-                    <Receipt className="h-10 w-10 text-[#10B981] mx-auto mb-2" />
+          {expense.receiptUrl && (() => {
+            const isPdf = isPdfUrl(expense.receiptUrl);
+            const viewUrl = getFileViewUrl(expense.receiptUrl);
+            const downloadUrl = getFileViewUrl(expense.receiptUrl, { download: true });
+
+            return (
+              <div className="p-3.5 rounded-xl bg-[#0F172A] border border-[#1E293B] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
+                    Attached Receipt
+                  </span>
+                  <div className="flex items-center gap-3">
                     <a
-                      href={expense.receiptUrl}
+                      href={downloadUrl}
+                      download
+                      className="text-xs text-[#2DD4BF] hover:underline flex items-center gap-1"
+                    >
+                      Download <Download className="h-3 w-3" />
+                    </a>
+                    <a
+                      href={viewUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs text-[#10B981] hover:underline"
+                      className="text-xs text-[#10B981] hover:underline flex items-center gap-1"
                     >
-                      View PDF Document
+                      Open Full <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
-                ) : (
-                  <img
-                    src={expense.receiptUrl}
-                    alt="Expense receipt"
-                    className="max-h-60 w-auto object-contain"
-                  />
-                )}
+                </div>
+                <div className="rounded-lg border border-[#1E293B] bg-black/40 flex items-center justify-center overflow-hidden">
+                  {isPdf ? (
+                    <iframe
+                      src={viewUrl}
+                      title={`${expense.title} PDF receipt`}
+                      className="w-full h-72 bg-[#0B1120]"
+                    />
+                  ) : (
+                    <img
+                      src={viewUrl}
+                      alt="Expense receipt"
+                      className="max-h-60 w-auto object-contain"
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Participants Breakdown */}
           <div className="space-y-3">

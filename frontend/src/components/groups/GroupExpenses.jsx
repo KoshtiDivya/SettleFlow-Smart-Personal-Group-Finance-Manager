@@ -27,6 +27,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Select from '../ui/Select';
+import DateRangePicker from '../ui/DateRangePicker';
 import Badge from '../ui/Badge';
 import ConfirmDialog from '../personal/ConfirmDialog';
 import ExpenseModal from './ExpenseModal';
@@ -312,33 +313,27 @@ export default function GroupExpenses({
                 />
               </div>
 
-              {/* Date Range Start & End */}
+              {/* Date Range */}
               <div>
                 <label className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider block mb-1">
                   Date Range
                 </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => {
-                      setStartDate(e.target.value);
-                      setPage(1);
-                    }}
-                    className="text-[11px] px-2 py-1.5"
-                    title="From date"
-                  />
-                  <Input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => {
-                      setEndDate(e.target.value);
-                      setPage(1);
-                    }}
-                    className="text-[11px] px-2 py-1.5"
-                    title="To date"
-                  />
-                </div>
+                <DateRangePicker
+                  className="w-full"
+                  triggerClassName="h-11 bg-[#0F172A]"
+                  startDate={startDate}
+                  endDate={endDate}
+                  onChange={({ startDate: s, endDate: e }) => {
+                    setStartDate(s);
+                    setEndDate(e);
+                    setPage(1);
+                  }}
+                  onReset={() => {
+                    setStartDate('');
+                    setEndDate('');
+                    setPage(1);
+                  }}
+                />
               </div>
 
               {/* Clear All Filters */}

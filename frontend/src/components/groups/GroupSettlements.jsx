@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ExternalLink,
+  Download,
   ChevronLeft,
   ChevronRight,
   X,
@@ -19,10 +20,12 @@ import {
 import { toast } from 'sonner';
 import { groupExpenseApi } from '../../api/groupExpenseApi';
 import { formatCurrency } from '../../lib/formatCurrency';
+import { isPdfUrl, getFileViewUrl } from '../../lib/fileUtils';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Select from '../ui/Select';
+import DateRangePicker from '../ui/DateRangePicker';
 import Badge from '../ui/Badge';
 import ConfirmDialog from '../personal/ConfirmDialog';
 import SettlementModal from './SettlementModal';
@@ -264,28 +267,22 @@ export default function GroupSettlements({
                 <label className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider block mb-1">
                   Date Range
                 </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => {
-                      setStartDate(e.target.value);
-                      setPage(1);
-                    }}
-                    className="text-[11px] px-2 py-1.5"
-                    title="From date"
-                  />
-                  <Input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => {
-                      setEndDate(e.target.value);
-                      setPage(1);
-                    }}
-                    className="text-[11px] px-2 py-1.5"
-                    title="To date"
-                  />
-                </div>
+                <DateRangePicker
+                  className="w-full"
+                  triggerClassName="h-11 bg-[#0F172A]"
+                  startDate={startDate}
+                  endDate={endDate}
+                  onChange={({ startDate: s, endDate: e }) => {
+                    setStartDate(s);
+                    setEndDate(e);
+                    setPage(1);
+                  }}
+                  onReset={() => {
+                    setStartDate('');
+                    setEndDate('');
+                    setPage(1);
+                  }}
+                />
               </div>
             </div>
           )}
@@ -359,11 +356,10 @@ export default function GroupSettlements({
             return (
               <div
                 key={settlement._id}
-                className={`p-4 rounded-xl border transition-all space-y-3 ${
-                  settlement.isReversed
+                className={`p-4 rounded-xl border transition-all space-y-3 ${settlement.isReversed
                     ? 'bg-[#151F32]/50 border-[#1E293B] opacity-75'
                     : 'bg-[#151F32] border-[#1E293B] hover:border-[#2DD4BF]/40'
-                }`}
+                  }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   {/* Payer -> Payee Flow */}
@@ -528,47 +524,76 @@ export default function GroupSettlements({
       )}
 
       {/* Proof Viewer Modal */}
-      {activeProofUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-[#151F32] border border-[#1E293B] rounded-2xl max-w-lg w-full p-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#F1F5F9]">Payment Proof</h3>
-              <button
-                onClick={() => setActiveProofUrl(null)}
-                className="text-[#94A3B8] hover:text-[#F1F5F9]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="max-h-96 overflow-hidden rounded-xl bg-black/50 flex items-center justify-center">
-              {activeProofUrl.endsWith('.pdf') ? (
-                <div className="p-8 text-center space-y-2">
-                  <Coins className="h-10 w-10 text-[#2DD4BF] mx-auto" />
+      {activeProofUrl && (() => {
+        const isPdf = isPdfUrl(activeProofUrl);
+        const viewUrl = getFileViewUrl(activeProofUrl);
+        const downloadUrl = getFileViewUrl(activeProofUrl, { download: true });
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
+            <div className="bg-[#151F32] border border-[#1E293B] rounded-2xl max-w-2xl w-full p-4 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#F1F5F9]">Payment Proof</h3>
+                <div className="flex items-center gap-2">
                   <a
-                    href={activeProofUrl}
+                    href={downloadUrl}
+                    download
+                    className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#2DD4BF] hover:bg-[#1E293B] transition-colors"
+                    title="Download proof"
+                  >
+                    <Download className="h-4 w-4" />
+                  </a>
+                  <a
+                    href={viewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs text-[#2DD4BF] hover:underline"
+                    className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#10B981] hover:bg-[#1E293B] transition-colors"
+                    title="Open in new tab"
                   >
-                    Open PDF Attachment
+                    <ExternalLink className="h-4 w-4" />
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => setActiveProofUrl(null)}
+                    className="p-1 rounded-lg text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
                 </div>
-              ) : (
-                <img
-                  src={activeProofUrl}
-                  alt="Proof screenshot"
-                  className="max-h-96 w-auto object-contain"
-                />
-              )}
-            </div>
-            <div className="flex justify-end">
-              <Button size="sm" variant="secondary" onClick={() => setActiveProofUrl(null)}>
-                Close
-              </Button>
+              </div>
+              <div className="rounded-xl bg-black/50 flex items-center justify-center overflow-hidden border border-[#1E293B]">
+                {isPdf ? (
+                  <iframe
+                    src={viewUrl}
+                    title="Payment Proof PDF"
+                    className="w-full h-[60vh] bg-[#0B1120]"
+                  />
+                ) : (
+                  <img
+                    src={viewUrl}
+                    alt="Proof screenshot"
+                    className="max-h-96 w-auto object-contain"
+                  />
+                )}
+              </div>
+              <div className="flex justify-end gap-2">
+                <a
+                  href={viewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2DD4BF]/15 text-[#2DD4BF] text-xs font-semibold hover:bg-[#2DD4BF]/25 transition-colors"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Open Full
+                </a>
+                <Button size="sm" variant="secondary" onClick={() => setActiveProofUrl(null)}>
+                  Close
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Reversal Confirmation Dialog */}
       {settlementToReverse && (

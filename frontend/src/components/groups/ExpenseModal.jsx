@@ -22,7 +22,10 @@ import { formatCurrency, rupeesToPaise, paiseToRupees } from '../../lib/formatCu
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Select from '../ui/Select';
+import DatePicker from '../ui/DatePicker';
 import Badge from '../ui/Badge';
+import { getLocalTodayISO, parseISODate } from '../../lib/dateUtils';
+import { isPdfUrl } from '../../lib/fileUtils';
 
 const EXPENSE_CATEGORIES = [
   { value: 'Food & Dining', label: 'Food & Dining' },
@@ -59,7 +62,7 @@ export default function ExpenseModal({
   const [amountRupees, setAmountRupees] = useState('');
   const [category, setCategory] = useState('Food & Dining');
   const [paidBy, setPaidBy] = useState('');
-  const [expenseDate, setExpenseDate] = useState(new Date().toISOString().split('T')[0]);
+  const [expenseDate, setExpenseDate] = useState(() => getLocalTodayISO());
   const [notes, setNotes] = useState('');
   const [splitType, setSplitType] = useState('EQUAL');
 
@@ -102,8 +105,8 @@ export default function ExpenseModal({
       setPaidBy(payerId);
 
       const expDate = expenseToEdit.expenseDate
-        ? new Date(expenseToEdit.expenseDate).toISOString().split('T')[0]
-        : new Date().toISOString().split('T')[0];
+        ? parseISODate(expenseToEdit.expenseDate)?.iso || getLocalTodayISO()
+        : getLocalTodayISO();
       setExpenseDate(expDate);
 
       setNotes(expenseToEdit.notes || '');
@@ -137,7 +140,7 @@ export default function ExpenseModal({
         currentUserId ||
         (members[0]?.user?._id || members[0]?.user || members[0]?._id || '').toString();
       setPaidBy(defaultPayer);
-      setExpenseDate(new Date().toISOString().split('T')[0]);
+      setExpenseDate(getLocalTodayISO());
       setNotes('');
       setSplitType('EQUAL');
       setSelectedMemberIds(allMemberIds);
@@ -499,11 +502,11 @@ export default function ExpenseModal({
 
             {/* Expense Date */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#F1F5F9]">Expense Date</label>
-              <Input
-                type="date"
+              <DatePicker
+                label="Expense Date"
                 value={expenseDate}
                 onChange={(e) => setExpenseDate(e.target.value)}
+                required
               />
             </div>
           </div>
@@ -867,7 +870,7 @@ export default function ExpenseModal({
               {receiptPreview ? (
                 <div className="p-3 rounded-xl bg-[#0F172A] border border-[#1E293B] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0">
-                    {receiptPreview === 'pdf' ? (
+                    {receiptPreview === 'pdf' || isPdfUrl(receiptPreview) ? (
                       <div className="p-2 rounded-lg bg-[#FB7185]/20 text-[#FB7185] text-xs font-bold">
                         PDF
                       </div>

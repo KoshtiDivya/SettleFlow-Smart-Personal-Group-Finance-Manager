@@ -6,7 +6,7 @@ const rawEnvUrl =
     : '';
 
 // Ensure the base URL points to the backend /api endpoint without duplicating '/api'
-const API_BASE_URL = rawEnvUrl
+export const API_BASE_URL = rawEnvUrl
   ? (rawEnvUrl.endsWith('/api') ? rawEnvUrl : `${rawEnvUrl}/api`)
   : 'http://localhost:5000/api';
 

@@ -19,6 +19,7 @@ import { errorHandler, notFound } from './src/middleware/errorMiddleware.js';
 import authRoutes from './src/routes/authRoutes.js';
 import personalRoutes from './src/routes/personalRoutes.js';
 import groupRoutes from './src/routes/groupRoutes.js';
+import fileRoutes from './src/routes/fileRoutes.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -73,6 +74,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/personal', personalRoutes);
 app.use('/api/groups', groupRoutes);
+app.use('/api/files', fileRoutes);
 
 // 404 Handler for undefined routes
 app.use(notFound);

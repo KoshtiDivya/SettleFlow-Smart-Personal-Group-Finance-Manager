@@ -1,9 +1,11 @@
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import { cn } from '../../lib/utils';
 
 const Input = forwardRef(
   (
     {
+      label,
+      id,
       className,
       type = 'text',
       error,
@@ -18,6 +20,8 @@ const Input = forwardRef(
     },
     ref
   ) => {
+    const generatedId = useId();
+    const inputId = id || generatedId;
     const isNumber = type === 'number';
 
     const handleKeyDown = (e) => {
@@ -65,6 +69,14 @@ const Input = forwardRef(
 
     return (
       <div className="w-full">
+        {label && (
+          <label
+            htmlFor={inputId}
+            className="block text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-1.5"
+          >
+            {label}
+          </label>
+        )}
         <div className="relative flex items-center">
           {Icon && (
             <div className="absolute left-3.5 flex items-center pointer-events-none text-[#64748B]">
@@ -72,6 +84,7 @@ const Input = forwardRef(
             </div>
           )}
           <input
+            id={inputId}
             type={type}
             ref={ref}
             min={isNumber && min === undefined ? '0' : min}

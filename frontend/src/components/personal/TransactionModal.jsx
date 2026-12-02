@@ -8,13 +8,16 @@ import Input from '../ui/Input';
 import Select from '../ui/Select';
 import DatePicker from '../ui/DatePicker';
 import CategoryModal from './CategoryModal';
+import { getLocalTodayISO, parseISODate } from '../../lib/dateUtils';
+import { isPdfUrl } from '../../lib/fileUtils';
 
 const PAYMENT_METHODS = [
   { value: 'UPI', label: 'UPI (GPay / PhonePe / Paytm)' },
-  { value: 'CARD', label: 'Credit / Debit Card' },
-  { value: 'NETBANKING', label: 'Net Banking' },
-  { value: 'CASH', label: 'Cash' },
-  { value: 'OTHER', label: 'Other' },
+  { value: 'Cash', label: 'Cash' },
+  { value: 'Credit Card', label: 'Credit Card' },
+  { value: 'Debit Card', label: 'Debit Card' },
+  { value: 'Net Banking', label: 'Net Banking' },
+  { value: 'Other', label: 'Other' },
 ];
 
 export default function TransactionModal({
@@ -34,7 +37,7 @@ export default function TransactionModal({
   const [amountRupees, setAmountRupees] = useState('');
   const [category, setCategory] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => getLocalTodayISO());
   const [notes, setNotes] = useState('');
   const [isRecurring, setIsRecurring] = useState(false);
   const [receiptFile, setReceiptFile] = useState(null);
@@ -71,8 +74,8 @@ export default function TransactionModal({
       setPaymentMethod(transactionToEdit.paymentMethod || 'UPI');
       setDate(
         transactionToEdit.date
-          ? new Date(transactionToEdit.date).toISOString().split('T')[0]
-          : new Date().toISOString().split('T')[0]
+          ? parseISODate(transactionToEdit.date)?.iso || getLocalTodayISO()
+          : getLocalTodayISO()
       );
       setNotes(transactionToEdit.notes || '');
       setIsRecurring(Boolean(transactionToEdit.isRecurring));
@@ -85,7 +88,7 @@ export default function TransactionModal({
       setAmountRupees('');
       setCategory('');
       setPaymentMethod('UPI');
-      setDate(new Date().toISOString().split('T')[0]);
+      setDate(getLocalTodayISO());
       setNotes('');
       setIsRecurring(false);
       setExistingReceiptUrl('');
@@ -108,18 +111,23 @@ export default function TransactionModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      toast.error('Only image files (JPG, PNG, WEBP) are supported for receipts.');
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+      toast.error('Only JPEG, PNG, WEBP, or PDF files are supported for receipts.');
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      toast.error('Receipt image must be under 5MB.');
+      toast.error('Receipt attachment must be under 5MB.');
       return;
     }
 
     setReceiptFile(file);
-    setReceiptPreview(URL.createObjectURL(file));
+    if (file.type === 'application/pdf') {
+      setReceiptPreview('pdf');
+    } else {
+      setReceiptPreview(URL.createObjectURL(file));
+    }
   };
 
   const removeReceipt = () => {
@@ -206,7 +214,10 @@ export default function TransactionModal({
       if (onSuccess) onSuccess();
       onClose();
     } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to save transaction.';
+      const msg =
+        err.response?.data?.errors?.[0]?.message ||
+        err.response?.data?.message ||
+        'Failed to save transaction.';
       setError(msg);
       toast.error(msg);
     } finally {
@@ -393,23 +404,33 @@ export default function TransactionModal({
 
               {receiptPreview || existingReceiptUrl ? (
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#0B1120] border border-[#1E293B]">
-                  <div className="flex items-center gap-2.5">
-                    <img
-                      src={receiptPreview || existingReceiptUrl}
-                      alt="Receipt preview"
-                      className="h-10 w-10 rounded-lg object-cover border border-[#1E293B]"
-                    />
-                    <div className="text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {receiptPreview === 'pdf' || isPdfUrl(existingReceiptUrl) ? (
+                      <div className="h-10 w-10 rounded-lg bg-[#FB7185]/20 border border-[#FB7185]/30 text-[#FB7185] text-xs font-bold flex items-center justify-center shrink-0">
+                        PDF
+                      </div>
+                    ) : (
+                      <img
+                        src={receiptPreview || existingReceiptUrl}
+                        alt="Receipt preview"
+                        className="h-10 w-10 rounded-lg object-cover border border-[#1E293B] shrink-0"
+                      />
+                    )}
+                    <div className="text-xs min-w-0">
                       <p className="text-[#F1F5F9] font-medium truncate max-w-[200px]">
                         {receiptFile ? receiptFile.name : 'Attached Receipt'}
                       </p>
-                      <p className="text-[10px] text-[#10B981]">Image ready</p>
+                      <p className="text-[10px] text-[#10B981]">
+                        {receiptPreview === 'pdf' || isPdfUrl(existingReceiptUrl)
+                          ? 'PDF document ready'
+                          : 'Image ready'}
+                      </p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={removeReceipt}
-                    className="p-1 rounded-lg text-[#FB7185] hover:bg-[#FB7185]/15 transition-colors"
+                    className="p-1 rounded-lg text-[#FB7185] hover:bg-[#FB7185]/15 transition-colors cursor-pointer"
                     title="Remove receipt"
                   >
                     <X className="h-4 w-4" />
@@ -418,10 +439,10 @@ export default function TransactionModal({
               ) : (
                 <label className="flex items-center justify-center gap-2 p-3 rounded-xl bg-[#0B1120] border border-dashed border-[#1E293B] hover:border-[#10B981]/50 cursor-pointer transition-colors text-xs text-[#94A3B8] hover:text-[#F1F5F9]">
                   <Upload className="h-4 w-4 text-[#10B981]" />
-                  <span>Upload receipt image (JPG, PNG, up to 5MB)</span>
+                  <span>Upload receipt image or PDF (JPG, PNG, PDF up to 5MB)</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
                     onChange={handleFileChange}
                     className="hidden"
                   />

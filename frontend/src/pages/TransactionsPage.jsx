@@ -25,16 +25,16 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import Select from '../components/ui/Select';
-import DatePicker from '../components/ui/DatePicker';
 import DateRangePicker from '../components/ui/DateRangePicker';
 
 const PAYMENT_METHODS = [
   { value: '', label: 'All Methods' },
   { value: 'UPI', label: 'UPI' },
-  { value: 'CARD', label: 'Card' },
-  { value: 'NETBANKING', label: 'Net Banking' },
-  { value: 'CASH', label: 'Cash' },
-  { value: 'OTHER', label: 'Other' },
+  { value: 'Cash', label: 'Cash' },
+  { value: 'Credit Card', label: 'Credit Card' },
+  { value: 'Debit Card', label: 'Debit Card' },
+  { value: 'Net Banking', label: 'Net Banking' },
+  { value: 'Other', label: 'Other' },
 ];
 
 export default function TransactionsPage() {
