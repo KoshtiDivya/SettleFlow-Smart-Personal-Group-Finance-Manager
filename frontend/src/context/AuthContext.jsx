@@ -1,6 +1,11 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import authApi from '../api/authApi';
-import { setAccessToken } from '../api/axiosClient';
+import {
+  getAccessToken,
+  setAccessToken,
+  setRefreshToken,
+  clearAuthTokens,
+} from '../api/axiosClient';
 
 const AuthContext = createContext(null);
 
@@ -8,23 +13,34 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Silent session restoration on app load using HttpOnly refresh cookie
+  // Silent session restoration on app load (access token first, then deduplicated refresh)
   const checkAuth = useCallback(async () => {
     try {
+      if (getAccessToken()) {
+        const meRes = await authApi.getMe();
+        setUser(meRes?.data?.user || null);
+        return;
+      }
+
       const refreshRes = await authApi.refresh();
       const token = refreshRes?.data?.accessToken;
 
       if (token) {
-        setAccessToken(token);
         const meRes = await authApi.getMe();
         setUser(meRes?.data?.user || null);
       } else {
         setUser(null);
-        setAccessToken(null);
+        clearAuthTokens();
       }
-    } catch {
-      setUser(null);
-      setAccessToken(null);
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 401 || status === 403 || !status) {
+        // Clear state only when unauthorized or no valid local session exists
+        if (status === 401 || status === 403 || !getAccessToken()) {
+          setUser(null);
+          clearAuthTokens();
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -36,7 +52,7 @@ export function AuthProvider({ children }) {
     // Listen for silent refresh failure event from axiosClient
     const handleSessionExpired = () => {
       setUser(null);
-      setAccessToken(null);
+      clearAuthTokens();
       setLoading(false);
     };
 
@@ -48,16 +64,18 @@ export function AuthProvider({ children }) {
 
   const login = async ({ email, password }) => {
     const res = await authApi.login({ email, password });
-    const { user: userData, accessToken } = res.data || {};
+    const { user: userData, accessToken, refreshToken } = res.data || {};
     setAccessToken(accessToken);
+    if (refreshToken) setRefreshToken(refreshToken);
     setUser(userData);
     return res;
   };
 
   const register = async ({ name, email, password, confirmPassword }) => {
     const res = await authApi.register({ name, email, password, confirmPassword });
-    const { user: userData, accessToken } = res.data || {};
+    const { user: userData, accessToken, refreshToken } = res.data || {};
     setAccessToken(accessToken);
+    if (refreshToken) setRefreshToken(refreshToken);
     setUser(userData);
     return res;
   };
@@ -68,7 +86,7 @@ export function AuthProvider({ children }) {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
-      setAccessToken(null);
+      clearAuthTokens();
       setUser(null);
     }
   };
@@ -88,10 +106,9 @@ export function AuthProvider({ children }) {
       newPassword,
       confirmPassword,
     });
-    const newToken = res?.data?.accessToken;
-    if (newToken) {
-      setAccessToken(newToken);
-    }
+    const { accessToken: newToken, refreshToken: newRefresh } = res?.data || {};
+    if (newToken) setAccessToken(newToken);
+    if (newRefresh) setRefreshToken(newRefresh);
     return res;
   };
 
@@ -119,4 +136,3 @@ export function useAuth() {
 }
 
 export default AuthContext;
-

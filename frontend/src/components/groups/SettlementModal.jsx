@@ -267,40 +267,25 @@ export default function SettlementModal({
               </p>
             </div>
 
-            {/* Payer and Payee Selection */}
+            {/* Payer (Locked to logged-in user) and Payee Selection */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Payer */}
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-[#F1F5F9]">
-                  Who Paid? (Payer) <span className="text-[#FB7185]">*</span>
+                  Paying From (You)
                 </label>
-                <Select
-                  value={payerId}
-                  onChange={(val) => {
-                    const id = val?.target ? val.target.value : val;
-                    setPayerId(id);
-                    if (errors.payerId) setErrors((prev) => ({ ...prev, payerId: '' }));
-                  }}
-                  placeholder="Select payer..."
-                  options={members.map((m) => {
-                    const uId = (m.user?._id || m.user || m._id).toString();
-                    const uName = m.user?.name || m.name || 'Member';
-                    return {
-                      value: uId,
-                      label: `${uName} ${uId === currentUserId ? '(You)' : ''}`.trim(),
-                    };
-                  })}
-                  error={errors.payerId}
-                />
-                {errors.payerId && (
-                  <p className="text-[11px] text-[#FB7185]">{errors.payerId}</p>
-                )}
+                <div className="h-11 px-3.5 rounded-xl bg-[#0B1120] border border-[#1E293B] flex items-center justify-between text-sm text-[#F1F5F9]">
+                  <span className="truncate font-semibold">
+                    {payerMember?.user?.name || payerMember?.name || 'You'}{' '}
+                    <span className="text-xs text-[#10B981]">(You)</span>
+                  </span>
+                </div>
               </div>
 
               {/* Payee */}
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-[#F1F5F9]">
-                  Who Received? (Payee) <span className="text-[#FB7185]">*</span>
+                  Pay To (Receiver) <span className="text-[#FB7185]">*</span>
                 </label>
                 <Select
                   value={payeeId}
@@ -309,7 +294,7 @@ export default function SettlementModal({
                     setPayeeId(id);
                     if (errors.payeeId) setErrors((prev) => ({ ...prev, payeeId: '' }));
                   }}
-                  placeholder="Select payee..."
+                  placeholder="Select who receives..."
                   options={members
                     .filter((m) => (m.user?._id || m.user || m._id).toString() !== payerId)
                     .map((m) => {

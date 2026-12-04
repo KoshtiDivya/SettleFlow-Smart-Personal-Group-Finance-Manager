@@ -41,14 +41,15 @@ export const recordSettlement = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Settlement payee must be an active member of this group.');
   }
 
-  // Caller permission check: Caller must be the payer OR an admin
+  // Caller permission check: Caller must be the payer, payee (confirming receipt), or an admin
   const isCallerPayer = req.user._id.toString() === payerId;
+  const isCallerPayee = req.user._id.toString() === payeeIdStr;
   const isAdmin = req.memberRole === 'admin';
 
-  if (!isCallerPayer && !isAdmin) {
+  if (!isCallerPayer && !isCallerPayee && !isAdmin) {
     throw new ApiError(
       403,
-      'Forbidden. Only the paying member or a group admin can record this settlement.'
+      'Forbidden. Only the paying member, receiving member, or a group admin can record this settlement.'
     );
   }
 

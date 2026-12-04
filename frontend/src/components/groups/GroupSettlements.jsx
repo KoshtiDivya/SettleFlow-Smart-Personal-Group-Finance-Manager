@@ -43,6 +43,7 @@ export default function GroupSettlements({
   members = [],
   currentUserId,
   isAdmin = false,
+  canSettle = false,
   onOpenRecordModal,
 }) {
   const queryClient = useQueryClient();
@@ -167,15 +168,17 @@ export default function GroupSettlements({
           </p>
         </div>
 
-        <Button
-          size="sm"
-          variant="primary"
-          onClick={() => (onOpenRecordModal ? onOpenRecordModal() : null)}
-          className="shadow-lg shadow-[#2DD4BF]/15"
-        >
-          <Plus className="h-4 w-4 mr-1.5" />
-          Record Settlement
-        </Button>
+        {canSettle && onOpenRecordModal && (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => onOpenRecordModal()}
+            className="shadow-lg shadow-[#2DD4BF]/15"
+          >
+            <Plus className="h-4 w-4 mr-1.5" />
+            Pay & Settle
+          </Button>
+        )}
       </div>
 
       {/* Advisory Banner */}
@@ -332,16 +335,16 @@ export default function GroupSettlements({
               <Button size="sm" variant="secondary" onClick={clearFilters}>
                 Clear Filters
               </Button>
-            ) : (
+            ) : canSettle && onOpenRecordModal ? (
               <Button
                 size="sm"
                 variant="primary"
-                onClick={() => (onOpenRecordModal ? onOpenRecordModal() : null)}
+                onClick={() => onOpenRecordModal()}
               >
                 <Plus className="h-4 w-4 mr-1.5" />
-                Record First Settlement
+                Pay & Settle
               </Button>
-            )}
+            ) : null}
           </CardContent>
         </Card>
       ) : (

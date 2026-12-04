@@ -127,7 +127,29 @@ export default function GroupDetailsPage() {
     settlementCount: 0,
   };
   const memberBalances = balanceData?.data?.balances || [];
+  const simplifiedDebts = balanceData?.data?.simplifiedDebts || [];
   const myBalance = memberBalances.find((b) => b.user?._id?.toString() === currentUserId);
+
+  const myBillsPaid = myBalance?.totalPaidPaise || 0;
+  const mySettledPaid = myBalance?.settledPaidPaise || 0;
+  const mySettledReceived = myBalance?.settledReceivedPaise || 0;
+  const myFinalNetPaid = myBillsPaid + mySettledPaid - mySettledReceived;
+  const myShare = myBalance?.totalOwedPaise || 0;
+  const myNet = myBalance?.netBalancePaise || 0;
+  const myPrimaryDebt = simplifiedDebts.find((d) => d.from?._id?.toString() === currentUserId);
+  const hasAmountToPay = myNet < 0 || Boolean(myPrimaryDebt);
+
+  // Fetch recent active settlements for Overview visibility
+  const { data: recentSettlementsData } = useQuery({
+    queryKey: ['group-settlements', id, 'overview'],
+    queryFn: () =>
+      groupExpenseApi.getGroupSettlements(id, {
+        limit: 4,
+        includeReversed: 'false',
+      }),
+    enabled: Boolean(id),
+  });
+  const recentSettlements = recentSettlementsData?.data?.settlements || [];
 
   // 4. Fetch Group Activity Logs
   const {
@@ -549,7 +571,7 @@ export default function GroupDetailsPage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-[#1E293B]/70">
             <div className="p-3.5 rounded-xl bg-[#0F172A]/80 border border-[#1E293B]">
               <span className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider block">
-                Total Expenses
+                Total Group Spend
               </span>
               <div className="flex items-center gap-2 mt-1">
                 <Receipt className="h-4 w-4 text-[#10B981]" />
@@ -557,54 +579,70 @@ export default function GroupDetailsPage() {
                   {formatCurrency(balanceSummary.totalGroupSpendingPaise)}
                 </span>
               </div>
+              <span className="text-[10px] text-[#64748B] block mt-0.5">
+                {balanceSummary.activeExpenseCount || 0} expense{balanceSummary.activeExpenseCount === 1 ? '' : 's'}
+              </span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-[#0F172A]/80 border border-[#1E293B]">
               <span className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider block">
-                Your Standing
+                Your Net Paid
+              </span>
+              <div className="flex items-center gap-2 mt-1">
+                <Wallet className="h-4 w-4 text-[#2DD4BF]" />
+                <span className="text-base sm:text-lg font-black text-[#2DD4BF]">
+                  {formatCurrency(myFinalNetPaid)}
+                </span>
+              </div>
+              <span className="text-[10px] text-[#94A3B8] block mt-0.5 truncate">
+                {mySettledReceived > 0
+                  ? `Bills ${formatCurrency(myBillsPaid)} · Got ${formatCurrency(mySettledReceived)}`
+                  : mySettledPaid > 0
+                  ? `Bills ${formatCurrency(myBillsPaid)} + ${formatCurrency(mySettledPaid)} settled`
+                  : `Share: ${formatCurrency(myShare)}`}
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#0F172A]/80 border border-[#1E293B]">
+              <span className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider block">
+                {myNet > 0 ? 'To Receive' : myNet < 0 ? 'To Pay' : 'Pending Balance'}
               </span>
               <div className="flex items-center gap-2 mt-1">
                 <Scale className="h-4 w-4 text-[#2DD4BF]" />
                 <span
                   className={`text-sm sm:text-base font-bold ${
-                    (myBalance?.netBalancePaise || 0) > 0
+                    myNet > 0
                       ? 'text-[#10B981]'
-                      : (myBalance?.netBalancePaise || 0) < 0
+                      : myNet < 0
                       ? 'text-[#FB7185]'
-                      : 'text-[#94A3B8]'
+                      : 'text-[#10B981]'
                   }`}
                 >
-                  {(myBalance?.netBalancePaise || 0) > 0
-                    ? `+${formatCurrency(myBalance.netBalancePaise)}`
-                    : (myBalance?.netBalancePaise || 0) < 0
-                    ? `-${formatCurrency(Math.abs(myBalance.netBalancePaise))}`
-                    : 'Settled'}
+                  {myNet > 0
+                    ? `+${formatCurrency(myNet)}`
+                    : myNet < 0
+                    ? `-${formatCurrency(Math.abs(myNet))}`
+                    : 'Settled ✓'}
                 </span>
               </div>
+              <span className="text-[10px] text-[#94A3B8] block mt-0.5 truncate">
+                Your share: {formatCurrency(myShare)}
+              </span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-[#0F172A]/80 border border-[#1E293B]">
               <span className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider block">
-                Total Members
+                Members & Budget
               </span>
               <div className="flex items-center gap-2 mt-1">
                 <Users className="h-4 w-4 text-[#10B981]" />
-                <span className="text-lg font-bold text-[#F1F5F9]">
-                  {members.length || group.members?.length || 1}
-                </span>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-[#0F172A]/80 border border-[#1E293B]">
-              <span className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider block">
-                Monthly Budget
-              </span>
-              <div className="flex items-center gap-2 mt-1">
-                <Wallet className="h-4 w-4 text-[#2DD4BF]" />
                 <span className="text-base font-bold text-[#F1F5F9]">
-                  {formatCurrency(group.monthlyBudgetPaise)}
+                  {members.length || group.members?.length || 1} Members
                 </span>
               </div>
+              <span className="text-[10px] text-[#94A3B8] block mt-0.5 truncate">
+                Budget: {group.monthlyBudgetPaise ? formatCurrency(group.monthlyBudgetPaise) : 'Not set'}
+              </span>
             </div>
           </div>
         </CardContent>
@@ -739,23 +777,36 @@ export default function GroupDetailsPage() {
                       <Receipt className="h-3.5 w-3.5 mr-1.5" />
                       Add Expense
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setSettleModalConfig({ isOpen: true, initialData: null })}
-                      className="flex-1 sm:flex-none text-xs h-10 sm:h-9"
-                    >
-                      <Coins className="h-3.5 w-3.5 mr-1.5" />
-                      Settle Up
-                    </Button>
+                    {hasAmountToPay && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          setSettleModalConfig({
+                            isOpen: true,
+                            initialData: myPrimaryDebt
+                              ? {
+                                  payerId: currentUserId,
+                                  payeeId: myPrimaryDebt.to?._id,
+                                  amountPaise: myPrimaryDebt.amountPaise,
+                                }
+                              : { payerId: currentUserId, amountPaise: Math.abs(myNet) },
+                          })
+                        }
+                        className="flex-1 sm:flex-none text-xs h-10 sm:h-9"
+                      >
+                        <Coins className="h-3.5 w-3.5 mr-1.5" />
+                        Settle Up
+                      </Button>
+                    )}
                   </div>
                 </div>
 
                 {/* Ledger Quick Stats Progress */}
-                <div className="pt-4 border-t border-[#1E293B] grid grid-cols-3 gap-3 text-center">
+                <div className="pt-4 border-t border-[#1E293B] grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
                   <div className="p-3 rounded-xl bg-[#0F172A] border border-[#1E293B]">
                     <span className="text-[10px] text-[#64748B] uppercase font-bold block">
-                      Total Expenses
+                      Total Group Spend
                     </span>
                     <span className="text-sm font-bold text-[#F1F5F9] mt-0.5 block">
                       {formatCurrency(balanceSummary.totalGroupSpendingPaise)}
@@ -763,33 +814,261 @@ export default function GroupDetailsPage() {
                   </div>
                   <div className="p-3 rounded-xl bg-[#0F172A] border border-[#1E293B]">
                     <span className="text-[10px] text-[#64748B] uppercase font-bold block">
-                      Settled Paid
+                      Your Final Paid
                     </span>
                     <span className="text-sm font-bold text-[#2DD4BF] mt-0.5 block">
-                      {formatCurrency(balanceSummary.totalSettledPaise)}
+                      {formatCurrency(myFinalNetPaid)}
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-[#0F172A] border border-[#1E293B]">
                     <span className="text-[10px] text-[#64748B] uppercase font-bold block">
-                      Your Position
+                      Your Share
+                    </span>
+                    <span className="text-sm font-bold text-[#F1F5F9] mt-0.5 block">
+                      {formatCurrency(myShare)}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#0F172A] border border-[#1E293B]">
+                    <span className="text-[10px] text-[#64748B] uppercase font-bold block">
+                      {myNet > 0 ? 'You Get Back' : myNet < 0 ? 'You Need to Pay' : 'Status'}
                     </span>
                     <span
                       className={`text-sm font-bold mt-0.5 block ${
-                        (myBalance?.netBalancePaise || 0) > 0
+                        myNet > 0
                           ? 'text-[#10B981]'
-                          : (myBalance?.netBalancePaise || 0) < 0
+                          : myNet < 0
                           ? 'text-[#FB7185]'
-                          : 'text-[#94A3B8]'
+                          : 'text-[#10B981]'
                       }`}
                     >
-                      {(myBalance?.netBalancePaise || 0) > 0
-                        ? `+${formatCurrency(myBalance.netBalancePaise)}`
-                        : (myBalance?.netBalancePaise || 0) < 0
-                        ? `-${formatCurrency(Math.abs(myBalance.netBalancePaise))}`
-                        : 'Settled'}
+                      {myNet > 0
+                        ? `+${formatCurrency(myNet)}`
+                        : myNet < 0
+                        ? formatCurrency(Math.abs(myNet))
+                        : 'Settled ✓'}
                     </span>
                   </div>
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* Clear Summary: Who Pays Whom & Member Spending */}
+            <Card className="border-[#1E293B]">
+              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3 border-b border-[#1E293B]">
+                <div>
+                  <CardTitle className="text-base">Who Owes Whom & Member Spend</CardTitle>
+                  <p className="text-xs text-[#94A3B8] mt-0.5">
+                    Easy breakdown of pending payments, completed settlements, and each member&apos;s share
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setActiveTab('balances')}
+                  className="text-xs text-[#10B981] shrink-0"
+                >
+                  Full Ledger
+                </Button>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-5">
+                {/* 1. Pending Payments */}
+                <div className="space-y-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] block">
+                    Pending Payments
+                  </span>
+                  {simplifiedDebts.length === 0 ? (
+                    <div className="p-3.5 rounded-xl bg-[#10B981]/5 border border-[#10B981]/20 flex items-center gap-2.5 text-xs text-[#10B981] font-semibold">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>All settled! Nobody owes anything right now.</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {simplifiedDebts.map((debt, idx) => {
+                        const fromUser = debt.from || {};
+                        const toUser = debt.to || {};
+                        const isFromYou = fromUser._id?.toString() === currentUserId;
+                        const isToYou = toUser._id?.toString() === currentUserId;
+
+                        return (
+                          <div
+                            key={idx}
+                            className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                              isFromYou
+                                ? 'bg-[#FB7185]/5 border-[#FB7185]/30'
+                                : isToYou
+                                ? 'bg-[#10B981]/5 border-[#10B981]/30'
+                                : 'bg-[#0F172A] border-[#1E293B]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 text-xs flex-wrap">
+                              <span className="font-bold text-[#F1F5F9]">
+                                {isFromYou ? 'You' : fromUser.name || 'Member'}
+                              </span>
+                              <span className="text-[#94A3B8]">
+                                {isFromYou ? 'need to pay' : 'needs to pay'}
+                              </span>
+                              <span
+                                className={`font-mono font-bold ${
+                                  isToYou ? 'text-[#10B981]' : isFromYou ? 'text-[#FB7185]' : 'text-[#F1F5F9]'
+                                }`}
+                              >
+                                {formatCurrency(debt.amountPaise)}
+                              </span>
+                              <span className="text-[#94A3B8]">to</span>
+                              <span className="font-bold text-[#F1F5F9]">
+                                {isToYou ? 'You' : toUser.name || 'Member'}
+                              </span>
+                            </div>
+
+                            {isFromYou ? (
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() =>
+                                  setSettleModalConfig({
+                                    isOpen: true,
+                                    initialData: {
+                                      payerId: fromUser._id,
+                                      payeeId: toUser._id,
+                                      amountPaise: debt.amountPaise,
+                                    },
+                                  })
+                                }
+                                className="text-[11px] h-7 px-2.5 self-end sm:self-auto"
+                              >
+                                Pay & Settle
+                              </Button>
+                            ) : (
+                              <span className="text-[10px] font-medium text-[#64748B] px-2 py-0.5 rounded-md bg-[#151F32] border border-[#1E293B] self-end sm:self-auto">
+                                View only
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Recent Completed Settlements (so you see if a friend settled!) */}
+                {recentSettlements.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-[#1E293B]/60">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        Already Settled Payments
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('settlements')}
+                        className="text-[11px] text-[#2DD4BF] hover:underline cursor-pointer"
+                      >
+                        View all ({balanceSummary.settlementCount})
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {recentSettlements.map((s) => {
+                        const payer = s.payerId || {};
+                        const payee = s.payeeId || {};
+                        const isPayerYou = payer._id?.toString() === currentUserId;
+                        const isPayeeYou = payee._id?.toString() === currentUserId;
+                        return (
+                          <div
+                            key={s._id}
+                            className="p-2.5 rounded-xl bg-[#0F172A] border border-[#1E293B] flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0 truncate">
+                              <span className="font-semibold text-[#F1F5F9]">
+                                {isPayerYou ? 'You' : payer.name?.split(' ')[0] || 'Member'}
+                              </span>
+                              <span className="text-[#94A3B8]"> paid </span>
+                              <span className="font-semibold text-[#F1F5F9]">
+                                {isPayeeYou ? 'You' : payee.name?.split(' ')[0] || 'Member'}
+                              </span>
+                            </div>
+                            <span className="font-mono font-bold text-[#2DD4BF] shrink-0">
+                              {formatCurrency(s.amountPaise)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. Member-wise Net Paid & Share */}
+                {memberBalances.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-[#1E293B]/60">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] block">
+                      Each Member&apos;s Spending & Share
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {memberBalances.map((mb) => {
+                        const u = mb.user || {};
+                        const isYou = u._id?.toString() === currentUserId;
+                        const netPaid =
+                          (mb.totalPaidPaise || 0) +
+                          (mb.settledPaidPaise || 0) -
+                          (mb.settledReceivedPaise || 0);
+                        const net = mb.netBalancePaise || 0;
+
+                        return (
+                          <div
+                            key={u._id || Math.random()}
+                            className={`p-3 rounded-xl border ${
+                              isYou
+                                ? 'bg-[#10B981]/5 border-[#10B981]/25'
+                                : 'bg-[#0F172A] border-[#1E293B]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <span className="text-xs font-bold text-[#F1F5F9] truncate">
+                                {u.name || 'Member'} {isYou ? '(You)' : ''}
+                              </span>
+                              <span
+                                className={`text-[11px] font-mono font-bold shrink-0 ${
+                                  net > 0
+                                    ? 'text-[#10B981]'
+                                    : net < 0
+                                    ? 'text-[#FB7185]'
+                                    : 'text-[#10B981]'
+                                }`}
+                              >
+                                {net > 0
+                                  ? `Gets ${formatCurrency(net)}`
+                                  : net < 0
+                                  ? `Owes ${formatCurrency(Math.abs(net))}`
+                                  : 'Settled ✓'}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] text-[#94A3B8]">
+                              <span>
+                                Net Paid:{' '}
+                                <strong className="text-[#2DD4BF] font-mono">
+                                  {formatCurrency(netPaid)}
+                                </strong>
+                              </span>
+                              <span>
+                                Share:{' '}
+                                <strong className="text-[#F1F5F9] font-mono">
+                                  {formatCurrency(mb.totalOwedPaise)}
+                                </strong>
+                              </span>
+                            </div>
+                            {(mb.settledReceivedPaise > 0 || mb.settledPaidPaise > 0) && (
+                              <p className="text-[10px] text-[#64748B] mt-1">
+                                Bills {formatCurrency(mb.totalPaidPaise)}
+                                {mb.settledReceivedPaise > 0 &&
+                                  ` · Got ${formatCurrency(mb.settledReceivedPaise)} back`}
+                                {mb.settledPaidPaise > 0 &&
+                                  ` · Paid ${formatCurrency(mb.settledPaidPaise)} settle`}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
@@ -1007,7 +1286,19 @@ export default function GroupDetailsPage() {
           members={members}
           currentUserId={currentUserId}
           isAdmin={isAdmin}
-          onOpenRecordModal={() => setSettleModalConfig({ isOpen: true, initialData: null })}
+          canSettle={hasAmountToPay}
+          onOpenRecordModal={() =>
+            setSettleModalConfig({
+              isOpen: true,
+              initialData: myPrimaryDebt
+                ? {
+                    payerId: currentUserId,
+                    payeeId: myPrimaryDebt.to?._id,
+                    amountPaise: myPrimaryDebt.amountPaise,
+                  }
+                : { payerId: currentUserId },
+            })
+          }
         />
       )}
 

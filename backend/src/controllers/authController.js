@@ -55,6 +55,7 @@ export const register = asyncHandler(async (req, res) => {
       {
         user: user.toSafeObject(),
         accessToken,
+        refreshToken,
       },
       'User registered successfully.'
     )
@@ -85,12 +86,12 @@ export const login = asyncHandler(async (req, res) => {
   const tokenHash = hashToken(refreshToken);
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-  // Prune expired refresh tokens and append new active session
+  // Prune expired refresh tokens and append new active session (keep up to 10 devices)
   const now = new Date();
   const activeTokens = (user.refreshTokens || []).filter((t) => t.expiresAt > now);
   activeTokens.push({ tokenHash, expiresAt });
 
-  user.refreshTokens = activeTokens;
+  user.refreshTokens = activeTokens.slice(-10);
   await user.save();
 
   // Set HttpOnly cookie
@@ -102,6 +103,7 @@ export const login = asyncHandler(async (req, res) => {
       {
         user: user.toSafeObject(),
         accessToken,
+        refreshToken,
       },
       'Logged in successfully.'
     )
@@ -115,10 +117,10 @@ export const login = asyncHandler(async (req, res) => {
  */
 export const refresh = asyncHandler(async (req, res) => {
   const cookieName = process.env.COOKIE_NAME || 'refreshToken';
-  const incomingRefreshToken = req.cookies[cookieName];
+  const incomingRefreshToken = req.cookies[cookieName] || req.body?.refreshToken;
 
   if (!incomingRefreshToken) {
-    throw new ApiError(401, 'Refresh token not found in cookies. Please log in.');
+    throw new ApiError(401, 'Refresh token not found. Please log in.');
   }
 
   let decoded;
@@ -163,10 +165,13 @@ export const refresh = asyncHandler(async (req, res) => {
   const newTokenHash = hashToken(newRefreshToken);
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-  // Filter out any other expired tokens
+  // Filter out any other expired tokens (keep up to 10 active sessions)
   const now = new Date();
   user.refreshTokens = user.refreshTokens.filter((t) => t.expiresAt > now);
   user.refreshTokens.push({ tokenHash: newTokenHash, expiresAt });
+  if (user.refreshTokens.length > 10) {
+    user.refreshTokens = user.refreshTokens.slice(-10);
+  }
 
   await user.save();
 
@@ -176,7 +181,7 @@ export const refresh = asyncHandler(async (req, res) => {
   res.status(200).json(
     new ApiResponse(
       200,
-      { accessToken },
+      { accessToken, refreshToken: newRefreshToken },
       'Access token refreshed successfully.'
     )
   );
@@ -189,7 +194,7 @@ export const refresh = asyncHandler(async (req, res) => {
  */
 export const logout = asyncHandler(async (req, res) => {
   const cookieName = process.env.COOKIE_NAME || 'refreshToken';
-  const incomingRefreshToken = req.cookies[cookieName];
+  const incomingRefreshToken = req.cookies[cookieName] || req.body?.refreshToken;
 
   if (incomingRefreshToken) {
     try {
@@ -297,7 +302,7 @@ export const changePassword = asyncHandler(async (req, res) => {
   res.status(200).json(
     new ApiResponse(
       200,
-      { accessToken },
+      { accessToken, refreshToken },
       'Password changed successfully. All other sessions have been logged out.'
     )
   );
@@ -325,11 +330,32 @@ export const forgotPassword = asyncHandler(async (req, res) => {
     user.passwordResetExpires = new Date(Date.now() + expiresMs);
     await user.save();
 
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    // Resolve clean frontend origin for the reset link (avoids comma-separated lists or trailing slashes)
+    const configuredFrontends = (process.env.FRONTEND_URL || '')
+      .split(',')
+      .map((u) => u.trim().replace(/\/+$/, ''))
+      .filter(Boolean);
+
+    const requestOrigin = (req.get('origin') || '').trim().replace(/\/+$/, '');
+    const isAllowedOrigin =
+      requestOrigin &&
+      (configuredFrontends.includes(requestOrigin) ||
+        /^https:\/\/settleflow-finance\.netlify\.app$/.test(requestOrigin) ||
+        /^https:\/\/[a-zA-Z0-9-]+--settleflow-finance\.netlify\.app$/.test(requestOrigin) ||
+        /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(requestOrigin));
+
+    const frontendUrl = isAllowedOrigin
+      ? requestOrigin
+      : configuredFrontends[0] ||
+        (process.env.NODE_ENV === 'production'
+          ? 'https://settleflow-finance.netlify.app'
+          : 'http://localhost:5173');
+
     const resetUrl = `${frontendUrl}/reset-password/${resetToken}`;
 
     await sendPasswordResetEmail({
       email: user.email,
+      name: user.name,
       resetToken,
       resetUrl,
     });

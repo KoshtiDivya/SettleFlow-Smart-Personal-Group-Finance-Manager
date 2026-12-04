@@ -1,4 +1,4 @@
-import axiosClient from './axiosClient.js';
+import axiosClient, { getRefreshToken, refreshSession } from './axiosClient.js';
 
 export const authApi = {
   /**
@@ -28,12 +28,12 @@ export const authApi = {
   },
 
   /**
-   * Refresh access token via HttpOnly cookie
+   * Refresh access token via HttpOnly cookie (or fallback refresh token if third-party cookies are blocked)
    * POST /api/auth/refresh
    */
   refresh: async () => {
-    const response = await axiosClient.post('/auth/refresh');
-    return response.data;
+    const accessToken = await refreshSession();
+    return { data: { accessToken } };
   },
 
   /**
@@ -41,7 +41,11 @@ export const authApi = {
    * POST /api/auth/logout
    */
   logout: async () => {
-    const response = await axiosClient.post('/auth/logout');
+    const fallbackRefresh = getRefreshToken();
+    const response = await axiosClient.post(
+      '/auth/logout',
+      fallbackRefresh ? { refreshToken: fallbackRefresh } : {}
+    );
     return response.data;
   },
 

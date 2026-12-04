@@ -28,8 +28,11 @@ export default function ForgotPasswordPage() {
       setIsSubmitted(true);
       toast.success('Password reset instructions dispatched.');
     } catch (err) {
-      // Security best practice: don't reveal existence
-      setIsSubmitted(true);
+      const msg =
+        err.response?.data?.message ||
+        'Unable to dispatch password reset email right now. Please try again.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }

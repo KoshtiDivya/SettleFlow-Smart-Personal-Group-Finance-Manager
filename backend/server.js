@@ -24,6 +24,9 @@ import fileRoutes from './src/routes/fileRoutes.js';
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Trust Render/Cloudflare reverse proxy for accurate client IPs and secure cookie detection
+app.set('trust proxy', 1);
+
 // Security & Parsing Middleware
 app.use(
   helmet({

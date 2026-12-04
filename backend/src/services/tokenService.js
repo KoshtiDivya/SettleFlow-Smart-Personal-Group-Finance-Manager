@@ -59,14 +59,23 @@ export const verifyRefreshToken = (token) => {
 };
 
 /**
- * Cookie options for HttpOnly refresh tokens
+ * Cookie options for HttpOnly refresh tokens.
+ * Cross-origin HTTPS deployments (e.g. Netlify -> Render) require Secure + SameSite=None.
  */
 export const getCookieOptions = () => {
-  const isProduction = process.env.NODE_ENV === 'production';
-  const isSecure = process.env.COOKIE_SECURE
-    ? process.env.COOKIE_SECURE === 'true'
-    : isProduction;
-  const sameSite = process.env.COOKIE_SAME_SITE || (isProduction ? 'none' : 'lax');
+  const isCrossSiteHttps =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.RENDER) ||
+    Boolean(process.env.RENDER_EXTERNAL_URL) ||
+    (process.env.FRONTEND_URL || '').startsWith('https://');
+
+  const isSecure = isCrossSiteHttps
+    ? true
+    : process.env.COOKIE_SECURE === 'true';
+
+  const sameSite = isCrossSiteHttps
+    ? 'none'
+    : process.env.COOKIE_SAME_SITE || 'lax';
 
   return {
     httpOnly: true,
